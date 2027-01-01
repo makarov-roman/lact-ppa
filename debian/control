@@ -23,6 +23,7 @@ Depends: ${misc:Depends},
          gsettings-desktop-schemas,
          hwdata,
          libdrm-amdgpu1,
+         libdrm-intel1 [amd64 arm64],
          libdrm2,
          vulkan-tools
 Conflicts: lact-headless
