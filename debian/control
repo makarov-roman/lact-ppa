@@ -29,6 +29,3 @@ Conflicts: lact-headless
 Description: GPU control utility
  LACT lets you configure and monitor AMD, Nvidia and Intel GPUs: overclocking,
  power limits, fan control and historical charts.
- .
- The settings are applied by a system service, which is not enabled by default:
- systemctl enable --now lactd
