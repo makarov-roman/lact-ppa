@@ -56,7 +56,7 @@ jobs:
     needs: build
     if: needs.build.outputs.built == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment: ppa
     permissions:
       contents: read
