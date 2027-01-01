@@ -8,10 +8,14 @@
 set -euo pipefail
 
 REVISION=${2:-1}
-SERIES=(24.04:noble 26.04:resolute 26.10:stonking)
 REPO=https://github.com/ilya-zlobintsev/LACT
 
 ROOT=$(dirname "$(realpath "$0")")
+_SERIES=${SERIES:-}
+_RUST_VERSION=${RUST_VERSION:-}
+source "$ROOT/config.env"
+read -ra SERIES <<< "${_SERIES:-$SERIES}"
+RUST_VERSION=${_RUST_VERSION:-$RUST_VERSION}
 MAINTAINER=$(sed -n 's/^Maintainer: //p' "$ROOT/debian/control")
 export GIT_DIR=$ROOT/build/LACT.git
 [ -d "$GIT_DIR" ] || git clone -q --mirror --filter=tree:0 "$REPO" "$GIT_DIR"
@@ -71,6 +75,7 @@ else
 fi
 
 cp -r "$ROOT/debian" "$SRC/"
+sed -i "s/@RUST_VERSION@/$RUST_VERSION/g" "$SRC/debian/control" "$SRC/debian/rules"
 echo "$COMMIT" > "$SRC/debian/commit"
 
 cd "$SRC"

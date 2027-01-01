@@ -3,8 +3,8 @@ Section: utils
 Priority: optional
 Maintainer: Roman Makarov <rmakarov94@gmail.com>
 Build-Depends: debhelper-compat (= 13),
-               cargo-1.97,
-               rustc-1.97,
+               cargo-@RUST_VERSION@,
+               rustc-@RUST_VERSION@,
                clang,
                libadwaita-1-dev,
                libdisplay-info-dev,
