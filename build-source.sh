@@ -61,7 +61,10 @@ if [ -n "${PPA:-}" ]; then
     jq -r '.entries[].source_package_version')
   MISSING=()
   for series in "${SERIES[@]}"; do
-    grep -qxF "$VERSION-$REVISION~ubuntu${series%:*}.1" <<< "$PUBLISHED" || MISSING+=("$series")
+    awk -v p="$VERSION-" -v s="~ubuntu${series%:*}.1" -v r="$REVISION" '
+      index($0, p) == 1 { v = substr($0, length(p) + 1); n = index(v, s)
+        if (n && substr(v, n) == s && substr(v, 1, n - 1) + 0 >= r) f = 1 }
+      END { exit !f }' <<< "$PUBLISHED" || MISSING+=("$series")
   done
   if [ ${#MISSING[@]} = 0 ]; then
     echo "$VERSION-$REVISION is already in ppa:$PPA"
@@ -75,7 +78,7 @@ OUT=$ROOT/build/$VERSION
 SRC=$OUT/LACT
 ORIG=$OUT/lact_$VERSION.orig.tar.gz
 VENDOR=$OUT/lact_$VERSION.orig-vendor.tar.xz
-rm -rf "$SRC"
+rm -rf "$SRC" "$OUT"/*_source.build
 mkdir -p "$SRC"
 
 # Launchpad rejects different orig files for the same upstream version, so reuse the published ones
@@ -115,7 +118,8 @@ if [ ! -f "$VENDOR" ]; then
   tar -C "$SRC" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -c vendor | xz -T0 > "$VENDOR.tmp"
   mv "$VENDOR.tmp" "$VENDOR"
 else
-  if tar -tf "$VENDOR" | grep -qvE '^vendor(/|$)' || tar -tf "$VENDOR" | grep -qE '(^|/)\.\.(/|$)'; then
+  vendor_paths=$(tar -tf "$VENDOR")
+  if grep -qvE '^vendor(/|$)' <<< "$vendor_paths" || grep -qE '(^|/)\.\.(/|$)' <<< "$vendor_paths"; then
     echo "Unexpected path in $VENDOR" >&2
     exit 1
   fi
@@ -140,4 +144,4 @@ EOF
   debuild --no-lintian -S -sa -d -us -uc
 done
 
-rm -rf "$SRC"
+rm -rf "$SRC" "$OUT"/*_source.build

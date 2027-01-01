@@ -18,6 +18,8 @@ permissions: {}
 jobs:
   release:
     if: ${{ inputs.target != 'git' }}
+    permissions:
+      contents: read
     uses: ./.github/workflows/_upload.yml
     with:
       target: release
@@ -27,6 +29,8 @@ jobs:
 
   git:
     if: ${{ inputs.target != 'release' }}
+    permissions:
+      contents: read
     uses: ./.github/workflows/_upload.yml
     with:
       target: git

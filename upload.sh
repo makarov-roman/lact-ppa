@@ -24,7 +24,9 @@ cleanup() {
   [ -n "${SSH_AGENT_PID:-}" ] && ssh-agent -k >/dev/null 2>&1 || true
   rm -rf "$WORKDIR"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # Validate source package artifacts before touching secrets
 [ -d build ] || { echo "Missing build/ directory" >&2; exit 1; }
@@ -98,11 +100,13 @@ for changes in "${CHANGES[@]}"; do
 
   debtar="$VER_DIR/lact_${ver}.debian.tar.xz"
   [ -f "$debtar" ] || { echo "Missing $debtar" >&2; exit 1; }
-  if tar -tvf "$debtar" | grep -qvE '^[-d]'; then
+  types=$(tar -tvf "$debtar")
+  paths=$(tar -tf "$debtar")
+  if grep -qvE '^[-d]' <<< "$types"; then
     echo "Disallowed file type in $debtar" >&2
     exit 1
   fi
-  if tar -tf "$debtar" | grep -qvE '^debian(/|$)' || tar -tf "$debtar" | grep -qE '(^|/)\.\.(/|$)'; then
+  if grep -qvE '^debian(/|$)' <<< "$paths" || grep -qE '(^|/)\.\.(/|$)' <<< "$paths"; then
     echo "Unexpected path in $debtar" >&2
     exit 1
   fi
