@@ -6,14 +6,14 @@ on:
       target:
         type: string
         required: true
-      ppa:
-        type: string
-        required: true
       revision:
         type: string
         default: "1"
 
 permissions: {}
+
+env:
+  PPA: lact/lact
 
 jobs:
   build:
@@ -40,7 +40,6 @@ jobs:
           changes=(build/*/*_source.changes)
           echo "built=$([ ${#changes[@]} -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
         env:
-          PPA: ${{ inputs.ppa }}
           TARGET: ${{ inputs.target }}
           REVISION: ${{ inputs.revision }}
       - name: Upload source artifact
@@ -76,7 +75,7 @@ jobs:
       - name: Validate, sign, and upload
         run: ./upload.sh
         env:
-          PPA: ${{ inputs.ppa }}
+          TARGET: ${{ inputs.target }}
           GPG_KEY: ${{ secrets.GPG_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
           GPG_FINGERPRINT: ${{ secrets.GPG_FINGERPRINT }}

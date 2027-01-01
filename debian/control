@@ -1,4 +1,4 @@
-Source: lact
+Source: @PKG@
 Section: utils
 Priority: optional
 Maintainer: Roman Makarov <rmakarov94@gmail.com>
@@ -15,7 +15,7 @@ Standards-Version: 4.6.2
 Homepage: https://github.com/ilya-zlobintsev/LACT
 Rules-Requires-Root: no
 
-Package: lact
+Package: @PKG@
 Architecture: amd64 arm64 ppc64el
 Depends: ${misc:Depends},
          ${shlibs:Depends},
@@ -26,7 +26,9 @@ Depends: ${misc:Depends},
          libdrm-intel1 [amd64 arm64],
          libdrm2,
          vulkan-tools
-Conflicts: lact-headless
+@GIT_ONLY@Provides: lact
+Conflicts: @OTHER_PKG@, lact-headless
+Replaces: @OTHER_PKG@
 Description: GPU control utility
  LACT lets you configure and monitor AMD, Nvidia and Intel GPUs: overclocking,
  power limits, fan control and historical charts.

@@ -23,7 +23,6 @@ jobs:
     uses: ./.github/workflows/_upload.yml
     with:
       target: release
-      ppa: lact/lact
       revision: ${{ inputs.revision || '1' }}
     secrets: inherit
 
@@ -34,6 +33,5 @@ jobs:
     uses: ./.github/workflows/_upload.yml
     with:
       target: git
-      ppa: lact/lact-git
       revision: ${{ inputs.revision || '1' }}
     secrets: inherit

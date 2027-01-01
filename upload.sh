@@ -1,9 +1,26 @@
 #!/bin/bash
 # Validates, signs, and uploads the source packages in build/ via SFTP, used by the GitHub workflow
-# Usage: PPA=owner/name GPG_KEY=... GPG_PASSPHRASE=... GPG_FINGERPRINT=... LAUNCHPAD_SSH_USER=... LAUNCHPAD_SSH_KEY=... ./upload.sh
+# Usage: TARGET=release|git PPA=owner/name GPG_KEY=... GPG_PASSPHRASE=... GPG_FINGERPRINT=... LAUNCHPAD_SSH_USER=... LAUNCHPAD_SSH_KEY=... ./upload.sh
 set -euo pipefail
 shopt -s nullglob
 umask 077
+
+case "${TARGET:-}" in
+  release)
+    PKG=lact
+    OTHER_PKG=lact-git
+    VER_RE='^[0-9]+(\.[0-9]+)+$'
+    ;;
+  git)
+    PKG=lact-git
+    OTHER_PKG=lact
+    VER_RE='^[0-9]+(\.[0-9]+)+\+git[0-9]{12}\.[0-9a-f]{7}$'
+    ;;
+  *)
+    echo "Invalid TARGET: ${TARGET:-}" >&2
+    exit 1
+    ;;
+esac
 
 [[ "${PPA:-}" =~ ^[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*$ ]] || { echo "Invalid PPA" >&2; exit 1; }
 [[ "${GPG_FINGERPRINT:-}" =~ ^[0-9A-Fa-f]{40}$ ]] || { echo "Invalid GPG_FINGERPRINT" >&2; exit 1; }
@@ -36,12 +53,12 @@ VER_DIRS=(build/*)
 [ ${#VER_DIRS[@]} -eq 1 ] && [ -d "${VER_DIRS[0]}" ] || { echo "Expected exactly one version dir in build/" >&2; exit 1; }
 VER_DIR=${VER_DIRS[0]}
 VER_NAME=${VER_DIR#build/}
-[[ "$VER_NAME" =~ ^[0-9]+(\.[0-9]+)+(\+git[0-9]{12}\.[0-9a-f]{7})?$ ]] || { echo "Invalid version dir: $VER_NAME" >&2; exit 1; }
+[[ "$VER_NAME" =~ $VER_RE ]] || { echo "Invalid version dir for $PKG: $VER_NAME" >&2; exit 1; }
 [ -z "$(find "$VER_DIR" -mindepth 1 -not -type f)" ] || { echo "Only regular files allowed in $VER_DIR" >&2; exit 1; }
 
 for f in "$VER_DIR"/*; do
   base=${f##*/}
-  [[ "$base" =~ ^lact_[0-9A-Za-z.+~-]+(\.orig\.tar\.gz|\.orig-vendor\.tar\.xz|\.debian\.tar\.xz|\.dsc|_source\.buildinfo|_source\.changes)$ ]] || {
+  [[ "$base" =~ ^${PKG}_[0-9A-Za-z.+~-]+(\.orig\.tar\.gz|\.orig-vendor\.tar\.xz|\.debian\.tar\.xz|\.dsc|_source\.buildinfo|_source\.changes)$ ]] || {
     echo "Unexpected file in $VER_DIR: $base" >&2
     exit 1
   }
@@ -51,7 +68,13 @@ CHANGES=("$VER_DIR"/*_source.changes)
 [ ${#CHANGES[@]} -gt 0 ] || { echo "No *_source.changes found in $VER_DIR" >&2; exit 1; }
 
 cp -r --no-dereference "$ROOT/debian" "$WORKDIR/expected-debian"
-sed -i "s/@RUST_VERSION@/$RUST_VERSION/g" "$WORKDIR/expected-debian/control" "$WORKDIR/expected-debian/rules"
+sed -i -e "s/@RUST_VERSION@/$RUST_VERSION/g" -e "s/@PKG@/$PKG/g" -e "s/@OTHER_PKG@/$OTHER_PKG/g" \
+  "$WORKDIR/expected-debian/control" "$WORKDIR/expected-debian/rules"
+if [ "$PKG" = lact-git ]; then
+  sed -i 's/^@GIT_ONLY@//' "$WORKDIR/expected-debian/control"
+else
+  sed -i '/^@GIT_ONLY@/d' "$WORKDIR/expected-debian/control"
+fi
 
 verify_sha256() {
   local meta=$1
@@ -62,7 +85,7 @@ verify_sha256() {
 }
 
 for changes in "${CHANGES[@]}"; do
-  [ "$(sed -n 's/^Source: //p' "$changes")" = "lact" ] || { echo "Unexpected Source in $changes" >&2; exit 1; }
+  [ "$(sed -n 's/^Source: //p' "$changes")" = "$PKG" ] || { echo "Unexpected Source in $changes" >&2; exit 1; }
   [ "$(sed -n 's/^Architecture: //p' "$changes")" = "source" ] || { echo "Unexpected Architecture in $changes" >&2; exit 1; }
   dist=$(sed -n 's/^Distribution: //p' "$changes")
   ver=$(sed -n 's/^Version: //p' "$changes")
@@ -82,23 +105,23 @@ for changes in "${CHANGES[@]}"; do
   [[ "$rev" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid revision in $changes: $rev" >&2; exit 1; }
 
   verify_sha256 "$changes"
-  awk '/^Checksums-Sha256:/{s=1;next} /^[^ ]/{s=0} s && NF==3 {print $3}' "$changes" | grep -qxF "lact_${ver}.dsc" || {
-    echo "Missing lact_${ver}.dsc in $changes Checksums-Sha256" >&2
+  awk '/^Checksums-Sha256:/{s=1;next} /^[^ ]/{s=0} s && NF==3 {print $3}' "$changes" | grep -qxF "${PKG}_${ver}.dsc" || {
+    echo "Missing ${PKG}_${ver}.dsc in $changes Checksums-Sha256" >&2
     exit 1
   }
 
-  dsc="$VER_DIR/lact_${ver}.dsc"
+  dsc="$VER_DIR/${PKG}_${ver}.dsc"
   [ -f "$dsc" ] || { echo "Missing $dsc" >&2; exit 1; }
-  [ "$(sed -n 's/^Source: //p' "$dsc")" = "lact" ] || { echo "Unexpected Source in $dsc" >&2; exit 1; }
-  [ "$(sed -n 's/^Binary: //p' "$dsc")" = "lact" ] || { echo "Unexpected Binary in $dsc" >&2; exit 1; }
+  [ "$(sed -n 's/^Source: //p' "$dsc")" = "$PKG" ] || { echo "Unexpected Source in $dsc" >&2; exit 1; }
+  [ "$(sed -n 's/^Binary: //p' "$dsc")" = "$PKG" ] || { echo "Unexpected Binary in $dsc" >&2; exit 1; }
   [ "$(sed -n 's/^Version: //p' "$dsc")" = "$ver" ] || { echo "Unexpected Version in $dsc" >&2; exit 1; }
   verify_sha256 "$dsc"
-  awk '/^Checksums-Sha256:/{s=1;next} /^[^ ]/{s=0} s && NF==3 {print $3}' "$dsc" | grep -qxF "lact_${ver}.debian.tar.xz" || {
-    echo "Missing lact_${ver}.debian.tar.xz in $dsc Checksums-Sha256" >&2
+  awk '/^Checksums-Sha256:/{s=1;next} /^[^ ]/{s=0} s && NF==3 {print $3}' "$dsc" | grep -qxF "${PKG}_${ver}.debian.tar.xz" || {
+    echo "Missing ${PKG}_${ver}.debian.tar.xz in $dsc Checksums-Sha256" >&2
     exit 1
   }
 
-  debtar="$VER_DIR/lact_${ver}.debian.tar.xz"
+  debtar="$VER_DIR/${PKG}_${ver}.debian.tar.xz"
   [ -f "$debtar" ] || { echo "Missing $debtar" >&2; exit 1; }
   types=$(tar -tvf "$debtar")
   paths=$(tar -tf "$debtar")
@@ -115,7 +138,7 @@ for changes in "${CHANGES[@]}"; do
   mkdir "$WORKDIR/deb"
   tar --no-same-owner --no-same-permissions -xf "$debtar" -C "$WORKDIR/deb"
   [[ "$(cat "$WORKDIR/deb/debian/commit")" =~ ^[0-9a-f]{7}$ ]] || { echo "Invalid debian/commit in $debtar" >&2; exit 1; }
-  [ "$(head -1 "$WORKDIR/deb/debian/changelog")" = "lact ($ver) $dist; urgency=medium" ] || {
+  [ "$(head -1 "$WORKDIR/deb/debian/changelog")" = "$PKG ($ver) $dist; urgency=medium" ] || {
     echo "Unexpected debian/changelog header in $debtar" >&2
     exit 1
   }

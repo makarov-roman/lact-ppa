@@ -1,8 +1,8 @@
 #!/bin/bash
 # Creates one unsigned source package per Ubuntu release in build/<version>/
 # Usage: [PPA=owner/name] ./build-source.sh release|git|<lact version> [package revision]
-#   release  latest release
-#   git      latest commit of the default branch
+#   release  latest release (packages as lact)
+#   git      latest commit of the default branch (packages as lact-git)
 #   PPA      skip series already in this PPA and reuse published orig tarballs
 # Needs: cargo curl git jq debhelper devscripts xz-utils
 set -euo pipefail
@@ -16,6 +16,14 @@ CURL=(curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 15 --max-time 300)
 [[ "$REVISION" =~ ^[1-9][0-9]*$ ]] || { echo "Invalid revision: $REVISION" >&2; exit 1; }
 if [ -n "${PPA:-}" ]; then
   [[ "$PPA" =~ ^[a-z0-9][a-z0-9.+-]*/[a-z0-9][a-z0-9.+-]*$ ]] || { echo "Invalid PPA: $PPA" >&2; exit 1; }
+fi
+
+if [ "$TARGET" = git ]; then
+  PKG=lact-git
+  OTHER_PKG=lact
+else
+  PKG=lact
+  OTHER_PKG=lact-git
 fi
 
 ROOT=$(dirname "$(realpath "$0")")
@@ -57,7 +65,7 @@ unset GIT_DIR
 REUSE=
 if [ -n "${PPA:-}" ]; then
   PUBLISHED=$("${CURL[@]}" -G "https://api.launchpad.net/1.0/~${PPA%/*}/+archive/ubuntu/${PPA#*/}" \
-    -d ws.op=getPublishedSources -d source_name=lact -d exact_match=true |
+    -d ws.op=getPublishedSources -d source_name="$PKG" -d exact_match=true |
     jq -r '.entries[].source_package_version')
   MISSING=()
   for series in "${SERIES[@]}"; do
@@ -67,7 +75,7 @@ if [ -n "${PPA:-}" ]; then
       END { exit !f }' <<< "$PUBLISHED" || MISSING+=("$series")
   done
   if [ ${#MISSING[@]} = 0 ]; then
-    echo "$VERSION-$REVISION is already in ppa:$PPA"
+    echo "$PKG $VERSION-$REVISION is already in ppa:$PPA"
     exit
   fi
   SERIES=("${MISSING[@]}")
@@ -76,16 +84,16 @@ fi
 
 OUT=$ROOT/build/$VERSION
 SRC=$OUT/LACT
-ORIG=$OUT/lact_$VERSION.orig.tar.gz
-VENDOR=$OUT/lact_$VERSION.orig-vendor.tar.xz
+ORIG=$OUT/${PKG}_$VERSION.orig.tar.gz
+VENDOR=$OUT/${PKG}_$VERSION.orig-vendor.tar.xz
 rm -rf "$SRC" "$OUT"/*_source.build
 mkdir -p "$SRC"
 
 # Launchpad rejects different orig files for the same upstream version, so reuse the published ones
 if [ -n "$REUSE" ]; then
-  POOL="https://ppa.launchpadcontent.net/$PPA/ubuntu/pool/main/l/lact"
-  DSC=$OUT/lact_$REUSE.dsc
-  "${CURL[@]}" "$POOL/lact_$REUSE.dsc" -o "$DSC"
+  POOL="https://ppa.launchpadcontent.net/$PPA/ubuntu/pool/main/${PKG::1}/$PKG"
+  DSC=$OUT/${PKG}_$REUSE.dsc
+  "${CURL[@]}" "$POOL/${PKG}_$REUSE.dsc" -o "$DSC"
   for file in "$ORIG" "$VENDOR"; do
     "${CURL[@]}" "$POOL/${file##*/}" -o "$file"
     expected=$(awk -v f="${file##*/}" '/^Checksums-Sha256:/{s=1;next} /^[^ ]/{s=0} s && $3==f {print $1; exit}' "$DSC")
@@ -128,13 +136,19 @@ fi
 
 rm -rf "$SRC/debian"
 cp -r --no-dereference "$ROOT/debian" "$SRC/"
-sed -i "s/@RUST_VERSION@/$RUST_VERSION/g" "$SRC/debian/control" "$SRC/debian/rules"
+sed -i -e "s/@RUST_VERSION@/$RUST_VERSION/g" -e "s/@PKG@/$PKG/g" -e "s/@OTHER_PKG@/$OTHER_PKG/g" \
+  "$SRC/debian/control" "$SRC/debian/rules"
+if [ "$PKG" = lact-git ]; then
+  sed -i 's/^@GIT_ONLY@//' "$SRC/debian/control"
+else
+  sed -i '/^@GIT_ONLY@/d' "$SRC/debian/control"
+fi
 echo "$COMMIT" > "$SRC/debian/commit"
 
 cd "$SRC"
 for series in "${SERIES[@]}"; do
   cat > debian/changelog <<EOF
-lact ($VERSION-$REVISION~ubuntu${series%:*}.1) ${series#*:}; urgency=medium
+$PKG ($VERSION-$REVISION~ubuntu${series%:*}.1) ${series#*:}; urgency=medium
 
   * $CHANGES
 

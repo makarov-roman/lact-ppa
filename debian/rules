@@ -13,7 +13,7 @@ override_dh_auto_build:
 	dh_auto_build -- build-release
 
 override_dh_auto_install:
-	make install PREFIX=/usr DESTDIR=$(CURDIR)/debian/lact
+	make install PREFIX=/usr DESTDIR=$(CURDIR)/debian/@PKG@
 
 # same as the GitHub and Copr packages: the user enables the service.
 # Upgrades restart it only if it is enabled or running
