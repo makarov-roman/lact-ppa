@@ -1,0 +1,28 @@
+#!/usr/bin/make -f
+export PATH := /usr/lib/rust-1.97/bin:$(PATH)
+export CARGO_NET_OFFLINE := true
+export VERGEN_GIT_SHA := $(shell cat debian/commit)
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	install -Dm644 vendor/config.toml .cargo/config.toml
+
+override_dh_auto_build:
+	dh_auto_build -- build-release
+
+override_dh_auto_install:
+	make install PREFIX=/usr DESTDIR=$(CURDIR)/debian/lact
+
+# same as the GitHub and Copr packages: the user enables the service.
+# Upgrades restart it only if it is enabled or running
+override_dh_installsystemd:
+	dh_installsystemd --no-enable
+
+override_dh_auto_clean:
+	rm -rf target .cargo
+
+# cargo checks the checksums of all vendored files, including *.orig
+override_dh_clean:
+	dh_clean -Xvendor/

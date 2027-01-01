@@ -1,0 +1,34 @@
+Source: lact
+Section: utils
+Priority: optional
+Maintainer: Roman Makarov <rmakarov94@gmail.com>
+Build-Depends: debhelper-compat (= 13),
+               cargo-1.97,
+               rustc-1.97,
+               clang,
+               libadwaita-1-dev,
+               libdisplay-info-dev,
+               libdrm-dev,
+               libgtk-4-dev,
+               pkg-config
+Standards-Version: 4.6.2
+Homepage: https://github.com/ilya-zlobintsev/LACT
+Rules-Requires-Root: no
+
+Package: lact
+Architecture: amd64 arm64 ppc64el
+Depends: ${misc:Depends},
+         ${shlibs:Depends},
+         clinfo,
+         gsettings-desktop-schemas,
+         hwdata,
+         libdrm-amdgpu1,
+         libdrm2,
+         vulkan-tools
+Conflicts: lact-headless
+Description: GPU control utility
+ LACT lets you configure and monitor AMD, Nvidia and Intel GPUs: overclocking,
+ power limits, fan control and historical charts.
+ .
+ The settings are applied by a system service, which is not enabled by default:
+ systemctl enable --now lactd
